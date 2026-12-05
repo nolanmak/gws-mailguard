@@ -202,6 +202,37 @@ class FindRealGwsTests(unittest.TestCase):
         shim = self._exe(self.base / "shim")
         self.assertIsNone(mg.find_real_gws(str(shim), str(shim.parent), {}))
 
+    def test_falls_back_to_recorded_path_when_not_on_path(self):
+        # Non-interactive shells often lack the dir gws lives in (~/.local/bin);
+        # install.sh records the real gws next to the module for this case.
+        shim = self._exe(self.base / "shim")
+        real = self._exe(self.base / "hidden")
+        record = self.base / "real-gws"
+        record.write_text(str(real) + "\n")
+        self.assertEqual(
+            mg.find_real_gws(str(shim), str(shim.parent), {}, record_file=str(record)),
+            str(real),
+        )
+
+    def test_path_wins_over_recorded_path(self):
+        shim = self._exe(self.base / "shim")
+        on_path = self._exe(self.base / "onpath")
+        recorded = self._exe(self.base / "recorded")
+        record = self.base / "real-gws"
+        record.write_text(str(recorded))
+        path = os.pathsep.join([str(shim.parent), str(on_path.parent)])
+        self.assertEqual(
+            mg.find_real_gws(str(shim), path, {}, record_file=str(record)), str(on_path)
+        )
+
+    def test_ignores_stale_or_self_recorded_path(self):
+        shim = self._exe(self.base / "shim")
+        record = self.base / "real-gws"
+        record.write_text(str(self.base / "gone" / "gws"))
+        self.assertIsNone(mg.find_real_gws(str(shim), "", {}, record_file=str(record)))
+        record.write_text(str(shim))
+        self.assertIsNone(mg.find_real_gws(str(shim), "", {}, record_file=str(record)))
+
 
 class EndToEndTests(unittest.TestCase):
     """Runs bin/gws in front of a fake gws that prints the argv it received."""

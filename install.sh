@@ -55,6 +55,30 @@ rc_files() {
   echo "$HOME/.profile"
 }
 
+search_path_for_gws() { # print the first gws in a PATH string that is not the shim
+  local IFS=:
+  local d
+  for d in $1; do
+    [ -n "$d" ] || continue
+    [ "$d" = "$DEST/bin" ] && continue
+    if [ -x "$d/gws" ] && [ ! -d "$d/gws" ]; then echo "$d/gws"; return 0; fi
+  done
+  return 1
+}
+
+find_real_gws() {
+  # 1. this shell's PATH, 2. the login shell's PATH (where ~/.local/bin or the
+  # npm global bin usually gets added), 3. common install locations.
+  search_path_for_gws "$PATH" && return 0
+  local sh login_path
+  sh="$(basename "${SHELL:-bash}")"
+  login_path="$("$sh" -lic 'printf "%s" "$PATH"' 2>/dev/null | tail -1 || true)"
+  search_path_for_gws "$login_path" && return 0
+  local npm_bin=""
+  command -v npm >/dev/null 2>&1 && npm_bin="$(npm prefix -g 2>/dev/null)/bin"
+  search_path_for_gws "$HOME/.local/bin:$npm_bin:/opt/homebrew/bin:/usr/local/bin"
+}
+
 uninstall() {
   for f in $(rc_files); do strip_block "$f"; done
   rm -rf "$DEST"
@@ -67,6 +91,16 @@ install() {
   cp "$SRC/gws_mailguard.py" "$DEST/gws_mailguard.py"
   cp "$SRC/bin/gws" "$DEST/bin/gws"
   chmod 755 "$DEST/bin/gws"
+
+  # Record where the real gws is, for shells whose PATH doesn't include it.
+  local real
+  if real="$(find_real_gws)"; then
+    printf '%s\n' "$real" > "$DEST/real-gws"
+    echo "real gws: $real"
+  else
+    rm -f "$DEST/real-gws"
+    echo "warning: no real gws found yet; install @googleworkspace/cli, then re-run ./install.sh" >&2
+  fi
 
   for f in $(rc_files); do strip_block "$f"; done
   touch "$HOME/.zshenv"

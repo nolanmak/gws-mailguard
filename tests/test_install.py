@@ -48,6 +48,22 @@ class InstallTests(unittest.TestCase):
         self.assertIn("export FOO=1", (self.home / ".bashrc").read_text())
         self.assertEqual(self.count(".profile"), 0)  # not created when absent
 
+    def test_install_records_real_gws(self):
+        fake_dir = self.home / "npm-bin"
+        fake_dir.mkdir()
+        fake = fake_dir / "gws"
+        fake.write_text("#!/bin/sh\necho fake\n")
+        fake.chmod(0o755)
+        env = dict(self.env)
+        env["PATH"] = str(fake_dir) + os.pathsep + env["PATH"]
+        p = subprocess.run(
+            ["bash", str(ROOT / "install.sh")], env=env, capture_output=True, text=True, timeout=60
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        record = self.home / ".local/share/gws-mailguard/real-gws"
+        self.assertEqual(record.read_text().strip(), str(fake))
+        self.assertNotIn("could not run the real gws", p.stderr)
+
     def test_install_is_idempotent(self):
         self.run_install()
         self.run_install()

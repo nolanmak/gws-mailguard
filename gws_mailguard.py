@@ -137,9 +137,26 @@ def rewrite_args(args: List[str], env: Optional[Mapping[str, str]] = None) -> Li
     return out
 
 
-def find_real_gws(self_path: str, path: str, env: Mapping[str, str]) -> Optional[str]:
-    """Find the real gws binary: GWS_MAILGUARD_REAL, else the first `gws` on
-    PATH that is not this shim (symlinks to the shim are skipped too)."""
+RECORD_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "real-gws")
+
+
+def _usable(cand: str, me: str) -> bool:
+    return os.path.isfile(cand) and os.access(cand, os.X_OK) and os.path.realpath(cand) != me
+
+
+def find_real_gws(
+    self_path: str,
+    path: str,
+    env: Mapping[str, str],
+    record_file: Optional[str] = None,
+) -> Optional[str]:
+    """Find the real gws binary, in this order:
+
+    1. GWS_MAILGUARD_REAL
+    2. the first `gws` on PATH that is not this shim (symlinks to it skipped)
+    3. the path install.sh recorded in `record_file` (for shells whose PATH
+       lacks the directory gws lives in, e.g. ~/.local/bin over ssh)
+    """
     override = env.get("GWS_MAILGUARD_REAL")
     if override:
         return override
@@ -148,7 +165,15 @@ def find_real_gws(self_path: str, path: str, env: Mapping[str, str]) -> Optional
         if not d:
             continue
         cand = os.path.join(d, "gws")
-        if os.path.isfile(cand) and os.access(cand, os.X_OK) and os.path.realpath(cand) != me:
+        if _usable(cand, me):
+            return cand
+    if record_file and os.path.isfile(record_file):
+        try:
+            with open(record_file) as f:
+                cand = f.read().strip()
+        except OSError:
+            cand = ""
+        if cand and _usable(cand, me):
             return cand
     return None
 
@@ -156,7 +181,7 @@ def find_real_gws(self_path: str, path: str, env: Mapping[str, str]) -> Optional
 def main(self_path: str, argv: List[str], env: Optional[Dict[str, str]] = None) -> int:
     if env is None:
         env = dict(os.environ)
-    real = find_real_gws(self_path, env.get("PATH", ""), env)
+    real = find_real_gws(self_path, env.get("PATH", ""), env, record_file=RECORD_FILE)
     if not real:
         sys.stderr.write(
             "gws-mailguard: could not find the real gws on PATH. "

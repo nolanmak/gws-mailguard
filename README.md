@@ -74,7 +74,8 @@ The installer:
   - the end of `~/.zshrc`, so it still wins after tools like nvm add to `PATH`
   - the top **and** end of `~/.bashrc`, because many `.bashrc` files stop early for non-interactive shells such as `ssh host 'cmd'`
   - `~/.profile`, if it exists
-- checks that a new shell resolves `gws` to the shim and that the shim can find the real `gws`
+- records where the real `gws` is (this shell's `PATH`, then your login shell's `PATH`, then `~/.local/bin` and the npm global bin), so the shim still finds it in shells with a short `PATH`
+- checks that a new shell resolves `gws` to the shim and that the shim can run the real `gws`
 
 Running it again is safe: it replaces its own blocks instead of adding more. To update, `git pull && ./install.sh`.
 
@@ -132,7 +133,7 @@ If you need real HTML, pass `--html` yourself and the shim leaves the body alone
 | `GWS_MAILGUARD_REAL=/path/to/gws` | Use this `gws` binary instead of searching `PATH`. |
 | `GWS_MAILGUARD_HOME` | Install location used by `install.sh` (default `~/.local/share/gws-mailguard`). |
 
-Without `GWS_MAILGUARD_REAL`, the shim runs the first `gws` on `PATH` that isn't itself (symlinks to the shim are skipped too). If none exists, it exits with code 127 and a clear message.
+Without `GWS_MAILGUARD_REAL`, the shim runs the first `gws` on `PATH` that isn't itself (symlinks to the shim are skipped too). If `PATH` has no `gws`, which is common over `ssh host 'cmd'` when `gws` lives in `~/.local/bin`, it falls back to the path `install.sh` recorded in `~/.local/share/gws-mailguard/real-gws`. If that also fails, it exits with code 127 and a clear message. Re-run `./install.sh` after moving or reinstalling `gws`.
 
 ---
 
